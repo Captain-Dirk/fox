@@ -158,6 +158,10 @@ bool GetOSVersionString(WCHAR* version,size_t maxlen){
 
 #elif defined(HAVE_UNAME)
 
+#ifdef __sun__
+# include <sys/utsname.h>
+#endif
+
 // Get operating system version string
 FXival fxosversion(FXchar version[],FXival len){   // FIXME will change
   if(0<len){
@@ -188,4 +192,3 @@ FXival fxosversion(FXchar version[],FXival len){
 #endif
 
 }
-

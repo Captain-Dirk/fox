@@ -966,9 +966,11 @@ FXbool FXThread::description(const FXString& desc){
     return 0<=fxSetThreadDescription((HANDLE)tid,udesc);
 #elif defined(__APPLE__)
     return pthread_setname_np(desc.text())==0;
-#elif defined(__NetBSD__) || defined(__FreeBSD__) || defined(__OpenBSD__)
+#elif defined(__FreeBSD__) || defined(__OpenBSD__)
     pthread_setname_np((pthread_t)tid,desc.text());
     return true;
+#elif defined(__NetBSD__)
+    return pthread_setname_np((pthread_t)tid,"%s",(void*)desc.text())==0;
 #elif defined(HAVE_PTHREAD_SETNAME_NP)
     return pthread_setname_np((pthread_t)tid,desc.text())==0;
 #endif

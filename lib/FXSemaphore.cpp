@@ -23,6 +23,10 @@
 #include "fxdefs.h"
 #include "FXSemaphore.h"
 
+#ifdef __sun__
+# include <semaphore.h>
+#endif
+
 /*
   Notes:
 

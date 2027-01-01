@@ -172,7 +172,7 @@
 #endif
 
 // Apple is missing sincos
-#if defined(__APPLE__)
+#if defined(__APPLE__) || defined(__NetBSD__)
 #define NO_SINCOS
 #define NO_SINCOSF
 #endif
