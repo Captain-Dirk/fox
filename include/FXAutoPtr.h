@@ -70,10 +70,10 @@ public:
   operator EType*() const { return ptr; }
 
   /// Conversion to FXAutoPtr of another type T
-  template<typename T> operator FXAutoPtr<T>() throw() { return FXAutoPtr<T>(this->release()); }
+  template<typename T> operator FXAutoPtr<T>() { return FXAutoPtr<T>(this->release()); }
 
   /// Conversion to FXAutoPtrRef of another type T
-  template<typename T> operator FXAutoPtrRef<T>() throw() { return FXAutoPtrRef<T>(this->release()); }
+  template<typename T> operator FXAutoPtrRef<T>() { return FXAutoPtrRef<T>(this->release()); }
 
   /// Dereference operator
   EType& operator*() const { return *ptr; }
@@ -109,4 +109,3 @@ template <typename EType> FXStream& operator>>(FXStream& store,FXAutoPtr<EType>&
 }
 
 #endif
-
