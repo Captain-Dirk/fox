@@ -169,4 +169,16 @@ public:
 }
 
 
+// Without run-time type information dynamic_cast is not there.  For what is
+// derived from FXObject the metaclass says the same, so it goes by that.
+#ifndef __cpp_rtti
+template<class T> struct FXPointee;
+template<class T> struct FXPointee<T*> { typedef T type; };
+template<class A,class B>
+inline A FX_dynamic_cast(B b){
+  return b && b->isMemberOf(&FXPointee<A>::type::metaClass) ? static_cast<A>(b) : nullptr;
+  }
+#define dynamic_cast FX_dynamic_cast
+#endif
+
 #endif
