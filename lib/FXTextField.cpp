@@ -636,10 +636,13 @@ void FXTextField::replaceText(FXint pos,FXint m,const FXString& text,FXbool noti
   if(m<0 || pos<0 || contents.length()<pos+m){ fxerror("%s::replaceText: bad argument.\n",getClassName()); }
   if(pos+m<=cursor) cursor+=text.length()-m; else if(pos<=cursor) cursor=pos+text.length();
   if(pos+m<=anchor) anchor+=text.length()-m; else if(pos<=anchor) anchor=pos+text.length();
+  FXString prev;
+  if(target && notify) prev=contents;
   contents.replace(pos,m,text);
   layout();
   flags|=FLAG_CHANGED;
   if(target && notify){
+    target->tryHandle(this,FXSEL(SEL_REPLACED,message),(void*)prev.text());
     target->tryHandle(this,FXSEL(SEL_CHANGED,message),(void*)contents.text());
     }
   }
@@ -662,10 +665,13 @@ void FXTextField::removeText(FXint pos,FXint m,FXbool notify){
   if(m<0 || pos<0 || contents.length()<pos+m){ fxerror("%s::removeText: bad argument.\n",getClassName()); }
   if(pos+m<=cursor) cursor-=m; else if(pos<=cursor) cursor=pos;
   if(pos+m<=anchor) anchor-=m; else if(pos<=anchor) anchor=pos;
+  FXString prev;
+  if(target && notify) prev=contents;
   contents.erase(pos,m);
   flags|=FLAG_CHANGED;
   layout();
   if(target && notify){
+    target->tryHandle(this,FXSEL(SEL_REPLACED,message),(void*)prev.text());
     target->tryHandle(this,FXSEL(SEL_CHANGED,message),(void*)contents.text());
     }
   }
@@ -692,7 +698,8 @@ void FXTextField::enterText(const FXString& text,FXbool notify){
     }
   tentative.replace(start,end-start,text);
   if(handle(this,FXSEL(SEL_VERIFY,0),(void*)tentative.text())==0){
-    replaceText(start,end-start,text,notify);
+    // What the handler of SEL_VERIFY has made of it, as one that turns it into upper case
+    replaceText(start,end-start,tentative.mid(start,text.length()),notify);
     moveCursor(start+text.length());
     return;
     }
