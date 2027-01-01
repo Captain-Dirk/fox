@@ -107,6 +107,7 @@ protected:
   FXint         newy;
   FXint         neww;
   FXint         newh;
+  FXint         snap;                   // Distance within which edges stick while dragging
   FXuchar       mode;                   // Dragging mode
 protected:
   FXMDIChild();
@@ -128,6 +129,7 @@ protected:
     DRAG_INVERTED    = 16,
     DRAG_TITLE       = 32
     };
+  void snapTo(FXint& x,FXint& y,FXint& w,FXint& h) const;
 private:
   FXMDIChild(const FXMDIChild&);
   FXMDIChild &operator=(const FXMDIChild&);
@@ -284,6 +286,18 @@ public:
 
   /// Return true if tracking
   FXbool getTracking() const;
+
+  /**
+  * While the window is moved or resized with the mouse, an edge that comes
+  * within so many pixels of an edge of the client, or of another window
+  * in it that is beside it, stays on that edge until the mouse has moved
+  * further away.  Nothing sticks while the Control key is down.
+  * The default is 0: nothing sticks at all.
+  */
+  void setSnapDistance(FXint dist);
+
+  /// Return the distance within which edges stick
+  FXint getSnapDistance() const { return snap; }
 
   /// Set title font
   void setFont(FXFont *fnt);

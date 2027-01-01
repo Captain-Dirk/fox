@@ -155,6 +155,7 @@ FXMDIChild::FXMDIChild(){
   newy=0;
   neww=0;
   newh=0;
+  snap=0;
   mode=DRAG_NONE;
   }
 
@@ -197,6 +198,7 @@ FXMDIChild::FXMDIChild(FXMDIClient* p,const FXString& name,FXIcon* ic,FXPopup* p
   newy=0;
   neww=0;
   newh=0;
+  snap=0;
   mode=DRAG_NONE;
   }
 
@@ -496,6 +498,61 @@ void FXMDIChild::changeCursor(FXuchar which){
       setDefaultCursor(getApp()->getDefaultCursor(DEF_ARROW_CURSOR));
       setDragCursor(getApp()->getDefaultCursor(DEF_ARROW_CURSOR));
       break;
+    }
+  }
+
+
+// The line of lo and hi that is nearest to edge, if nearer than what was
+// found before: as what is to be added to the edge
+static inline void nearer(FXint edge,FXint lo,FXint hi,FXint& found){
+  if(FXABS(lo-edge)<FXABS(found)) found=lo-edge;
+  if(FXABS(hi-edge)<FXABS(found)) found=hi-edge;
+  }
+
+
+// Where the box goes that is dragged: its edges stick to those of the client
+// and of the windows beside it.  Moved, the box keeps its size, and of two
+// opposite edges the nearer one decides; resized, the edges that are dragged
+// stick and the others stay.
+void FXMDIChild::snapTo(FXint& x,FXint& y,FXint& w,FXint& h) const {
+  const FXint none=snap+1;
+  const FXbool moved=(mode&DRAG_TITLE)!=0;
+  const FXbool left=moved || (mode&DRAG_LEFT);
+  const FXbool right=moved || (mode&DRAG_RIGHT);
+  const FXbool top=moved || (mode&DRAG_TOP);
+  const FXbool bottom=moved || (mode&DRAG_BOTTOM);
+  FXint dl=none,dr=none,dt=none,db=none;
+
+  // The client
+  if(left) nearer(x,0,getParent()->getWidth(),dl);
+  if(right) nearer(x+w,0,getParent()->getWidth(),dr);
+  if(top) nearer(y,0,getParent()->getHeight(),dt);
+  if(bottom) nearer(y+h,0,getParent()->getHeight(),db);
+
+  // The others: only one that is beside the box has a line for it
+  for(const FXWindow* c=getParent()->getFirst(); c; c=c->getNext()){
+    const FXMDIChild* child=dynamic_cast<const FXMDIChild*>(c);
+    if(!child || child==this || !child->shown() || child->isMinimized() || child->isMaximized()) continue;
+    const FXint cx=child->getX(),cy=child->getY(),cw=child->getWidth(),ch=child->getHeight();
+    if(cy<y+h+snap && y<cy+ch+snap){
+      if(left) nearer(x,cx,cx+cw,dl);
+      if(right) nearer(x+w,cx,cx+cw,dr);
+      }
+    if(cx<x+w+snap && x<cx+cw+snap){
+      if(top) nearer(y,cy,cy+ch,dt);
+      if(bottom) nearer(y+h,cy,cy+ch,db);
+      }
+    }
+
+  if(moved){
+    if(FXABS(dl)<=FXABS(dr)){ if(dl!=none) x+=dl; } else { x+=dr; }
+    if(FXABS(dt)<=FXABS(db)){ if(dt!=none) y+=dt; } else { y+=db; }
+    }
+  else{
+    if(dl!=none && w-dl>=MINWIDTH){ x+=dl; w-=dl; }
+    if(dr!=none && w+dr>=MINWIDTH){ w+=dr; }
+    if(dt!=none && h-dt>=MINHEIGHT){ y+=dt; h-=dt; }
+    if(db!=none && h+db>=MINHEIGHT){ h+=db; }
     }
   }
 
@@ -838,6 +895,9 @@ long FXMDIChild::onMotion(FXObject*,FXSelector,void* ptr){
         if(tmp>=MINWIDTH){ neww=tmp; }
         }
       }
+
+    // Edges that stick
+    if(0<snap && !(event->state&CONTROLMASK)) snapTo(newx,newy,neww,newh);
 
     // Move box
     if(!(options&MDI_TRACKING)){
@@ -1202,6 +1262,12 @@ FXbool FXMDIChild::getTracking() const {
   }
 
 
+// Set the distance within which edges stick
+void FXMDIChild::setSnapDistance(FXint dist){
+  snap=FXMAX(dist,0);
+  }
+
+
 // Save object to stream
 void FXMDIChild::save(FXStream& store) const {
   FXComposite::save(store);
@@ -1226,6 +1292,7 @@ void FXMDIChild::save(FXStream& store) const {
   store << normalPosY;
   store << normalWidth;
   store << normalHeight;
+  store << snap;
   }
 
 
@@ -1253,6 +1320,7 @@ void FXMDIChild::load(FXStream& store){
   store >> normalPosY;
   store >> normalWidth;
   store >> normalHeight;
+  store >> snap;
   }
 
 
