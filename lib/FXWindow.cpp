@@ -55,6 +55,7 @@
 #include "FXRootWindow.h"
 #include "FXShell.h"
 #include "FXTopWindow.h"
+#include "FXPopup.h"
 #include "FXException.h"
 #include "FXStatusLine.h"
 #include "FXTranslator.h"
@@ -3500,6 +3501,13 @@ FXWindow::~FXWindow(){
   if(next) next->prev=prev; else if(parent) parent->last=prev;
   if(parent && parent->focus==this) parent->focus=nullptr;
   if(getApp()->activeWindow==this) getApp()->activeWindow=nullptr;
+  getApp()->forgetModal(this);
+  for(FXWindow *w=getApp()->getRootWindow()->getFirst(); w; w=w->getNext()){
+    if(w->owner==this) w->owner=nullptr;
+    }
+  for(FXPopup *p=getApp()->popupWindow; p; p=p->getPrevActive()){
+    if(p->grabowner==this) p->grabowner=nullptr;
+    }
   if(getApp()->cursorWindow==this) getApp()->cursorWindow=parent;
   if(getApp()->mouseGrabWindow==this) getApp()->mouseGrabWindow=nullptr;
   if(getApp()->keyboardGrabWindow==this) getApp()->keyboardGrabWindow=nullptr;

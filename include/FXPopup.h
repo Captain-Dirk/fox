@@ -50,6 +50,7 @@ enum {
 */
 class FXAPI FXPopup : public FXShell {
   FXDECLARE(FXPopup)
+  friend class FXWindow;
 private:
   FXPopup  *prevActive;         // Popup below this one in stack
   FXPopup  *nextActive;         // Popup above this one in stack

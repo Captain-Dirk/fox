@@ -4232,6 +4232,17 @@ void FXApp::stopModal(FXWindow* window,FXint value){
   }
 
 
+// A deleted window ends the modal loops run for it, and is no longer their window
+void FXApp::forgetModal(FXWindow* window){
+  for(FXInvocation* inv=invocation; inv; inv=inv->upper){
+    if(inv->window==window){
+      inv->window=nullptr;
+      inv->done=true;
+      }
+    }
+  }
+
+
 // Break out of innermost modal loop, and all deeper non-modal ones
 void FXApp::stopModal(FXint value){
   FXInvocation* inv;
