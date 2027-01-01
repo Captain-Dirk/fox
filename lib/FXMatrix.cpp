@@ -74,7 +74,8 @@
 
 */
 
-#define MAXNUM    512        // Maximum number of columns/rows
+#define MAXCOL    256        // Maximum number of columns
+#define MAXROW   2048        // Maximum number of rows
 
 using namespace FX;
 
@@ -96,8 +97,9 @@ FXIMPLEMENT(FXMatrix,FXPacker,FXMatrixMap,ARRAYNUMBER(FXMatrixMap))
 
 
 // Make a vertical one
-FXMatrix::FXMatrix(FXComposite* p,FXint n,FXuint opts,FXint x,FXint y,FXint w,FXint h,FXint pl,FXint pr,FXint pt,FXint pb,FXint hs,FXint vs):FXPacker(p,opts,x,y,w,h,pl,pr,pt,pb,hs,vs){
-  num=FXCLAMP(1,n,MAXNUM);
+FXMatrix::FXMatrix(FXComposite* p,FXint n,FXuint opts,FXint x,FXint y,FXint w,FXint h,FXint pl,FXint pr,FXint pt,FXint pb,FXint hs,FXint vs):
+  FXPacker(p,opts,x,y,w,h,pl,pr,pt,pb,hs,vs){
+  num=FXCLAMP(1,n,options&MATRIX_BY_COLUMNS?MAXCOL:MAXROW);
   }
 
 
@@ -240,7 +242,7 @@ long FXMatrix::onFocusRight(FXObject*,FXSelector,void* ptr){
 
 // Set number of rows (if possible)
 void FXMatrix::setNumRows(FXint nr){
-  if(nr<1 || nr>=MAXNUM){ fxerror("%s::setNumRows: bad number of rows specified.\n",getClassName()); }
+  if(nr<1 || nr>=MAXROW){ fxerror("%s::setNumRows: bad number of rows specified.\n",getClassName()); }
   if(!(options&MATRIX_BY_COLUMNS) && num!=nr){
     num=nr;
     recalc();
@@ -256,7 +258,7 @@ FXint FXMatrix::getNumRows() const {
 
 // Set number of columns (if possible)
 void FXMatrix::setNumColumns(FXint nc){
-  if(nc<1 || nc>=MAXNUM){ fxerror("%s::setNumColumns: bad number of columns specified.\n",getClassName()); }
+  if(nc<1 || nc>=MAXCOL){ fxerror("%s::setNumColumns: bad number of columns specified.\n",getClassName()); }
   if((options&MATRIX_BY_COLUMNS) && num!=nc){
     num=nc;
     recalc();
@@ -275,8 +277,8 @@ FXint FXMatrix::getDefaultWidth(){
   FXint c,n,w,nzcol=0,wmax=0,mw=0;
   FXWindow *child;
   FXuint hints;
-  FXint colw[MAXNUM];
-  for(c=0; c<MAXNUM; c++) colw[c]=0;
+  FXint colw[MAXCOL];
+  for(c=0; c<MAXCOL; c++) colw[c]=0;
   if(options&PACK_UNIFORM_WIDTH) mw=maxChildWidth();
   for(child=getFirst(),n=0; child; child=child->getNext(),n++){
     if(child->shown()){
@@ -285,7 +287,7 @@ FXint FXMatrix::getDefaultWidth(){
       else if(options&PACK_UNIFORM_WIDTH) w=mw;
       else w=child->getDefaultWidth();
       c=(options&MATRIX_BY_COLUMNS)?n%num:n/num;
-      FXASSERT(c<MAXNUM);
+      FXASSERT(c<MAXCOL);
       if(w>colw[c]){
         if(colw[c]==0) nzcol++;                             // Count non-zero columns
         wmax+=w-colw[c];
@@ -304,8 +306,8 @@ FXint FXMatrix::getDefaultHeight(){
   FXint r,n,h,nzrow=0,hmax=0,mh=0;
   FXWindow *child;
   FXuint hints;
-  FXint rowh[MAXNUM];
-  for(r=0; r<MAXNUM; r++) rowh[r]=0;
+  FXint rowh[MAXROW];
+  for(r=0; r<MAXROW; r++) rowh[r]=0;
   if(options&PACK_UNIFORM_HEIGHT) mh=maxChildHeight();
   for(child=getFirst(),n=0; child; child=child->getNext(),n++){
     if(child->shown()){
@@ -314,7 +316,7 @@ FXint FXMatrix::getDefaultHeight(){
       else if(options&PACK_UNIFORM_HEIGHT) h=mh;
       else h=child->getDefaultHeight();
       r=(options&MATRIX_BY_COLUMNS)?n/num:n%num;
-      FXASSERT(r<MAXNUM);
+      FXASSERT(r<MAXROW);
       if(h>rowh[r]){
         if(rowh[r]==0) nzrow++;                             // Count non-zero rows
         hmax+=h-rowh[r];
@@ -330,8 +332,8 @@ FXint FXMatrix::getDefaultHeight(){
 // Recalculate layout
 void FXMatrix::layout(){
   FXint ncol,nrow,nzcol,nzrow,r,c,x,y,w,h,n,e,t;
-  FXint rowh[MAXNUM],colw[MAXNUM];
-  FXuchar srow[MAXNUM],scol[MAXNUM];
+  FXint rowh[MAXROW],colw[MAXCOL];
+  FXuchar srow[MAXROW],scol[MAXCOL];
   FXint left,right,top,bottom,cw,rh;
   FXint mw=0,mh=0;
   FXint hremain,vremain;
@@ -353,9 +355,13 @@ void FXMatrix::layout(){
   nzcol=0;
 
   // Clear column/row sizes
-  for(n=0; n<MAXNUM; n++){
-    colw[n]=rowh[n]=0;          // Columns may be 0 size
-    srow[n]=scol[n]=1;
+  for(n=0; n<MAXCOL; n++){
+    colw[n]=0;          // Columns may be 0 size
+    scol[n]=1;
+    }
+  for(n=0; n<MAXROW; n++){
+    rowh[n]=0;
+    srow[n]=1;
     }
 
   // Get maximum child size
@@ -367,7 +373,7 @@ void FXMatrix::layout(){
     if(child->shown()){
       hints=child->getLayoutHints();
       if(options&MATRIX_BY_COLUMNS){r=n/num;c=n%num;}else{r=n%num;c=n/num;}
-      FXASSERT(r<MAXNUM && c<MAXNUM);
+      FXASSERT(r<MAXROW && c<MAXCOL);
       if(hints&LAYOUT_FIX_WIDTH) w=child->getWidth();
       else if(options&PACK_UNIFORM_WIDTH) w=mw;
       else w=child->getDefaultWidth();
@@ -521,4 +527,3 @@ FXuint FXMatrix::getMatrixStyle() const {
   }
 
 }
-
