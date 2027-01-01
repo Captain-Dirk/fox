@@ -169,6 +169,9 @@ FXDEFMAP(FXFileSelector) FXFileSelectorMap[]={
   FXMAPFUNC(SEL_RIGHTBUTTONRELEASE,FXFileSelector::ID_FILELIST,FXFileSelector::onPopupMenu),
   FXMAPFUNC(SEL_COMMAND,FXFileSelector::ID_DIRECTORY_UP,FXFileSelector::onCmdDirectoryUp),
   FXMAPFUNC(SEL_UPDATE,FXFileSelector::ID_DIRECTORY_UP,FXFileSelector::onUpdDirectoryUp),
+#if !defined(PATHBOX)
+  FXMAPFUNC(SEL_UPDATE,FXFileSelector::ID_DIRTREE,FXFileSelector::onUpdDirTree),
+#endif
   FXMAPFUNC(SEL_COMMAND,FXFileSelector::ID_DIRTREE,FXFileSelector::onCmdDirTree),
   FXMAPFUNC(SEL_COMMAND,FXFileSelector::ID_HOME,FXFileSelector::onCmdHome),
   FXMAPFUNC(SEL_UPDATE,FXFileSelector::ID_HOME,FXFileSelector::onUpdNavigable),
@@ -284,7 +287,11 @@ FXFileSelector::FXFileSelector(FXComposite *p,FXObject* tgt,FXSelector sel,FXuin
   cancel=new FXButton(entryblock,tr("&Cancel"),nullptr,nullptr,0,BUTTON_DEFAULT|FRAME_RAISED|FRAME_THICK|LAYOUT_FILL_X,0,0,0,0,20,20);
 
   fileboxframe=new FXHorizontalFrame(this,LAYOUT_SIDE_TOP|LAYOUT_FILL_X|LAYOUT_FILL_Y|FRAME_SUNKEN|FRAME_THICK,0,0,0,0,0,0,0,0);
+#if defined(PATHBOX)
   filebox=new FXFileList(fileboxframe,this,ID_FILELIST,FILELIST_NO_PARENT|ICONLIST_MINI_ICONS|ICONLIST_BROWSESELECT|ICONLIST_AUTOSIZE|LAYOUT_FILL_X|LAYOUT_FILL_Y);
+#else
+  filebox=new FXFileList(fileboxframe,this,ID_FILELIST,ICONLIST_MINI_ICONS|ICONLIST_BROWSESELECT|ICONLIST_AUTOSIZE|LAYOUT_FILL_X|LAYOUT_FILL_Y);
+#endif
   filebox->horizontalScrollBar()->setWheelLines(1);
   filebox->setDraggableFiles(false);
   filebox->setFocus();
@@ -729,6 +736,15 @@ long FXFileSelector::onCmdUnBookmark(FXObject*,FXSelector,void*){
   }
 
 
+#if !defined(PATHBOX)
+// Keep the directory box in step with the file list
+long FXFileSelector::onUpdDirTree(FXObject*,FXSelector,void*){
+  dirbox->setDirectory(filebox->getDirectory());
+  return 1;
+  }
+#endif
+
+
 // Switched directories using directory tree
 long FXFileSelector::onCmdDirTree(FXObject*,FXSelector,void* ptr){
   if(allowNavigation()){
@@ -740,9 +756,15 @@ long FXFileSelector::onCmdDirTree(FXObject*,FXSelector,void* ptr){
 #endif
     if(selectmode==SELECTFILE_DIRECTORY) filename->setText(FXString::null);
     }
+#if !defined(PATHBOX)
+  else{
+    dirbox->setDirectory(filebox->getDirectory());
+    }
+#else
 //  else{
 //    dirbox->setDirectory(filebox->getDirectory());
 //    }
+#endif
   return 1;
   }
 

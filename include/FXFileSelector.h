@@ -53,7 +53,9 @@ enum {
   SELECTFILE_DIRECTORY        /// Existing directory, including '.' or '..'
   };
 
-#define PATHBOX 1
+// FXPathBox offers neither the drive letters nor the subdirectories
+// it promises, and takes no typing; keep FXDirBox.
+//#define PATHBOX 1
 
 /// File selection widget
 class FXAPI FXFileSelector : public FXPacker {
@@ -113,6 +115,9 @@ public:
   long onCmdItemDeselected(FXObject*,FXSelector,void*);
   long onCmdDirectoryUp(FXObject*,FXSelector,void*);
   long onUpdDirectoryUp(FXObject*,FXSelector,void*);
+#if !defined(PATHBOX)
+  long onUpdDirTree(FXObject*,FXSelector,void*);
+#endif
   long onCmdDirTree(FXObject*,FXSelector,void*);
   long onCmdHome(FXObject*,FXSelector,void*);
   long onCmdWork(FXObject*,FXSelector,void*);
