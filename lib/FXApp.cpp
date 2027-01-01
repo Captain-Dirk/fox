@@ -509,6 +509,10 @@ FXApp::FXApp(const FXString& name,const FXString& vendor):registry(name,vendor){
   ninputs=8;                              // Number of these
   callocElms(handles,1);                  // Input handles
   maxhandle=-1;                           // Maximum handle number
+  dtPollEvents=-1;                        // Minimum time between polling events
+  tLastPollEvents=0;                      // Last time events were polled
+  nUpdates=0;                             // Limit FXThread::time() calls while refreshing
+  iUpdates=0;                             // Number of consecutive updates
   inputmethod="";                         // Input method name
   inputstyle="overthespot";               // Input method style
   maxcolors=MAXCOLORS;                    // Maximum number of colors to allocate
@@ -2376,8 +2380,16 @@ FXbool FXApp::getNextEvent(FXRawEvent& ev,FXTime blocking){
   // Assume non-event
 a:ev.xany.type=0;
 
+  if(iUpdates>0)
+    if (iUpdates<nUpdates && refresher)
+      goto u;
+    else
+      iUpdates=0;
+
   // If a timer is due, handle it
-  if(timers && timers->due<=FXThread::time()){
+  FXTime now;
+  now=FXThread::time();
+  if(timers && timers->due<=now){
     FXTimer* t=timers;
     timers=t->next;
     t->next=timerrecs;
@@ -2397,8 +2409,25 @@ a:ev.xany.type=0;
     return false;
     }
 
-  // Are there no events already queued up?
-  if(!initialized || !XEventsQueued((Display*)display,QueuedAfterFlush)){
+  // Did we recently do the nonblocking checks and better skip them this time?
+  // Only when blocking, the blocking select still catches what we skip.
+  bool doPoll;
+  if (blocking<=0 || now-tLastPollEvents > dtPollEvents)
+    doPoll=true, tLastPollEvents=now;
+  else
+    doPoll=false;
+
+  // Are there events already queued up?
+  int queuedEv;
+  if(initialized){
+    queuedEv=XQLength((Display*)display);
+    if(doPoll){
+      if(queuedEv) XFlush((Display*)display);   // Drawing keeps up under a stream of events
+      else queuedEv=XEventsQueued((Display*)display,QueuedAfterFlush);
+      }
+    }
+  else queuedEv=0;
+  if(!queuedEv){
 #if defined(__USE_XOPEN2K)
     struct timespec delta;
 #else
@@ -2408,32 +2437,34 @@ a:ev.xany.type=0;
     fd_set writefds;
     fd_set exceptfds;
     int    maxfds;
-    int    nfds=0;
+    int    nfds;
 
+    if(!doPoll)
+      nfds=0;
+    else {
+      // Prepare fd's to check
+      maxfds=maxhandle;
+      readfds=handles->hnd[0];
+      writefds=handles->hnd[1];
+      exceptfds=handles->hnd[2];
 
-    // Prepare fd's to check
-    maxfds=maxhandle;
-    readfds=handles->hnd[0];
-    writefds=handles->hnd[1];
-    exceptfds=handles->hnd[2];
-
-    // Add connection to display if its open
-    if(initialized){
-      FD_SET(ConnectionNumber((Display*)display),&readfds);
-      if(ConnectionNumber((Display*)display)>maxfds) maxfds=ConnectionNumber((Display*)display);
+      // Add connection to display if its open
+      if(initialized){
+	FD_SET(ConnectionNumber((Display*)display),&readfds);
+	if(ConnectionNumber((Display*)display)>maxfds) maxfds=ConnectionNumber((Display*)display);
       }
 
-    // Do a quick poll for any ready events or inputs
+      // Do a quick poll for any ready events or inputs
 #if defined(__USE_XOPEN2K)
     delta.tv_nsec=0;
     delta.tv_sec=0;
     nfds=pselect(maxfds+1,&readfds,&writefds,&exceptfds,&delta,nullptr);
 #else
-    delta.tv_usec=0;
-    delta.tv_sec=0;
-    nfds=select(maxfds+1,&readfds,&writefds,&exceptfds,&delta);
+      delta.tv_usec=0;
+      delta.tv_sec=0;
+      nfds=select(maxfds+1,&readfds,&writefds,&exceptfds,&delta);
 #endif
-
+      }
     // Nothing to do, so perform idle processing
     if(nfds==0){
 
@@ -2464,19 +2495,21 @@ a:ev.xany.type=0;
 
       // GUI updating:- walk the whole widget tree, stop after updating refresherstop
       if(refresher){
-        if(refresher->getFirst()){
-          refresher=refresher->getFirst();
-          }
+      u:if(refresher->getFirst()){
+	  refresher=refresher->getFirst();
+	}
         else{
           while(refresher->getParent()){
             if(refresher->getNext()){ refresher=refresher->getNext(); break; }
             refresher=refresher->getParent();
-            }
-          }
+	  }
+	}
         refresher->handle(this,FXSEL(SEL_UPDATE,0),nullptr);
+	if(nUpdates>0) iUpdates++;
         if(refresher!=refresherstop) return false;
         refresher=refresherstop=nullptr;
         }
+      iUpdates=0;
 
       // There are more chores to do
       if(chores) return false;
@@ -2490,8 +2523,13 @@ a:ev.xany.type=0;
       writefds=handles->hnd[1];
       exceptfds=handles->hnd[2];
 
+      // Idle processing may have queued signals, or read events into Xlib's queue, which select does not see
+      if(signalreceived) return false;
+
       // Add connection to display if its open
       if(initialized){
+	XFlush((Display*)display);
+	if(XQLength((Display*)display)) return false;
         FD_SET(ConnectionNumber((Display*)display),&readfds);
         if(ConnectionNumber((Display*)display)>maxfds) maxfds=ConnectionNumber((Display*)display);
         }
@@ -3808,7 +3846,8 @@ FXbool FXApp::getNextEvent(FXRawEvent& msg,FXTime blocking){
   msg.message=0;
 
   // If a timer is due, handle it
-  if(timers && timers->due<=FXThread::time()){
+  FXTime now=FXThread::time();
+  if(timers && timers->due<=now){
     FXTimer* t=timers;
     timers=t->next;
     t->next=timerrecs;
@@ -3828,16 +3867,22 @@ FXbool FXApp::getNextEvent(FXRawEvent& msg,FXTime blocking){
     return false;
     }
 
-  // Peek for messages; this marks the message queue as unsignalled, i.e.
-  // MsgWaitForMultipleObjects would block even if there are unhandled events;
-  // the fix is to call MsgWaitForMultipleObjects only AFTER having ascertained
-  // that there are NO unhandled events queued up.
-  if(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)) return true;
+  // Skip the polls done recently, only when blocking catches what we skip
+  if(blocking<=0 || now-tLastPollEvents > dtPollEvents){
+    tLastPollEvents=now;
+    // Peek for messages; this marks the message queue as unsignalled, i.e.
+    // MsgWaitForMultipleObjects would block even if there are unhandled events;
+    // the fix is to call MsgWaitForMultipleObjects only AFTER having ascertained
+    // that there are NO unhandled events queued up.
+    if(PeekMessage(&msg,nullptr,0,0,PM_REMOVE)) return true;
 
-  // Poll to see if any waitable objects are signalled
-  allinputs=maxhandle+1;
-  signaled=MsgWaitForMultipleObjects(allinputs,handles->hnd,false,0,QS_ALLINPUT);
-// signaled=MsgWaitForMultipleObjectsEx(allinputs,handles,0,QS_ALLINPUT,MWMO_ALERTABLE|MWMO_INPUTAVAILABLE);
+    // Poll to see if any waitable objects are signalled
+    allinputs=maxhandle+1;
+    signaled=MsgWaitForMultipleObjects(allinputs,handles->hnd,false,0,QS_ALLINPUT);
+    //signaled=MsgWaitForMultipleObjectsEx(allinputs,handles,0,QS_ALLINPUT,MWMO_ALERTABLE|MWMO_INPUTAVAILABLE);
+    }
+  else
+    signaled=WAIT_TIMEOUT;
 
   // No objects were signalled, so perform background tasks now
   if(signaled==WAIT_TIMEOUT){

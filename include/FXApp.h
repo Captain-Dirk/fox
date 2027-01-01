@@ -187,6 +187,10 @@ private:
   FXInvocation    *invocation;          // Modal loop invocation
   FXSignal        *signals;             // Array of signal records
   FXint            signalreceived;      // Latest signal received
+  FXTime           dtPollEvents;        // Minimum time between polling events
+  FXTime           tLastPollEvents;     // Last time events were polled
+  FXint            nUpdates;            // Limit FXThread::time() calls while refreshing
+  FXint            iUpdates;            // Number of consecutive updates
   FXFont          *normalFont;          // Normal font
   FXFont          *stockFont;           // Stock font
   FXMutex          appMutex;            // Application wide mutex
@@ -781,6 +785,22 @@ public:
 
   /// Beep the speaker
   void beep();
+
+  /**
+  * While the loop has something to do it asks the system each time around
+  * whether events or inputs wait.  With a time given here, in nanoseconds,
+  * it asks at most so often while it blocks anyway; negative, the default:
+  * each time.
+  */
+  void setDtPollEvents(FXTime time) { dtPollEvents = time; }
+  FXTime getDtPollEvents() const { return dtPollEvents; }
+
+  /**
+  * So many widgets are updated in a row without a look at timers and
+  * events in between; 0, the default: one.
+  */
+  void setNUpdates(FXint n) { nUpdates = n; }
+  FXint getNUpdates() const { return nUpdates; }
 
   /// Obtain application-wide timing constants, in nanoseconds
   FXTime getTypingSpeed() const { return typingSpeed; }
