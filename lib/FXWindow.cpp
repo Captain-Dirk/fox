@@ -2668,7 +2668,9 @@ void FXWindow::ungrab(){
     ReleaseCapture();
     SetCursor((HCURSOR)defaultCursor->id());
 #else
-    XUngrabPointer((Display*)getApp()->getDisplay(),getApp()->event.time);
+    // Not event.time: after grab()'s retry with CurrentTime an older event's
+    // time is before the grab, and the server ignores the ungrab.
+    XUngrabPointer((Display*)getApp()->getDisplay(),CurrentTime);
     XFlush((Display*)getApp()->getDisplay());
 #endif
     }
