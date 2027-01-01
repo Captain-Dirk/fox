@@ -158,9 +158,8 @@ void FXCursor::create(){
         // Let's hope it's the correct size!
         if(width>32 || height>32){ fxerror("%s::create: cursor exceeds maximum size of 32x32 pixels\n",getClassName()); }
 
-        // We have support for color cursors (WindowXP and up) and its a color cursor
-        OSVERSIONINFO osvi={sizeof(OSVERSIONINFO)};
-        if(isColor() && GetVersionEx((OSVERSIONINFO*)&osvi) && (osvi.dwPlatformId==VER_PLATFORM_WIN32_NT) && (osvi.dwMajorVersion==5) && (osvi.dwMinorVersion>=0 || osvi.dwMajorVersion>5)){
+        // Every Windows since XP has color cursors; the test of the version let only XP have them
+        if(isColor()){
           const BITMAPV4HEADER bi={sizeof(BITMAPV4HEADER),32,-32,1,32,BI_BITFIELDS,0,0,0,0,0,0x00FF0000,0x0000FF00,0x000000FF,0xFF000000,0,{{0,0,0},{0,0,0},{0,0,0}},0,0,0};
           FXTRACE(TOPIC_CREATION,"%s::create: custom color %dx%d cursor\n",getClassName(),width,height);
 
