@@ -97,6 +97,8 @@ FXDEFMAP(FXFontSelector) FXFontSelectorMap[]={
   FXMAPFUNC(SEL_COMMAND,FXFontSelector::ID_SCALABLE,FXFontSelector::onCmdScalable),
   FXMAPFUNC(SEL_UPDATE,FXFontSelector::ID_ALLFONTS,FXFontSelector::onUpdAllFonts),
   FXMAPFUNC(SEL_COMMAND,FXFontSelector::ID_ALLFONTS,FXFontSelector::onCmdAllFonts),
+  FXMAPFUNC(SEL_UPDATE,FXFontSelector::ID_BITMAP,FXFontSelector::onUpdBitmap),
+  FXMAPFUNC(SEL_COMMAND,FXFontSelector::ID_BITMAP,FXFontSelector::onCmdBitmap),
   };
 
 
@@ -221,6 +223,14 @@ FXFontSelector::FXFontSelector(FXComposite *p,FXObject* tgt,FXSelector sel,FXuin
 #else
   new FXFrame(attributes,FRAME_NONE|LAYOUT_FILL_X);
   allfonts=new FXCheckButton(attributes,tr("All Fonts:"),this,ID_ALLFONTS,JUSTIFY_NORMAL|TEXT_BEFORE_ICON|LAYOUT_CENTER_Y|LAYOUT_FILL_X);
+#endif
+
+  // Core X11 fonts instead of Xft, when both are compiled in
+#if defined(HAVE_XFT_H) && defined(HAVE_XLFD)
+  new FXFrame(attributes,FRAME_NONE|LAYOUT_FILL_X);
+  bitmap=new FXCheckButton(attributes,tr("Bitmap:"),this,ID_BITMAP,JUSTIFY_NORMAL|TEXT_BEFORE_ICON|LAYOUT_CENTER_Y|LAYOUT_FILL_X);
+#else
+  bitmap=nullptr;
 #endif
 
   // Preview box
@@ -624,6 +634,27 @@ long FXFontSelector::onUpdAllFonts(FXObject*,FXSelector,void*){
   }
 
 
+// Bitmap fonts toggle
+long FXFontSelector::onCmdBitmap(FXObject*,FXSelector,void* ptr){
+  selected.flags&=~(FXFont::Bitmap|FXFont::Vector);
+  selected.flags|=ptr?FXFont::Bitmap:FXFont::Vector;
+  listFontFaces();
+  listWeights();
+  listSlants();
+  listFontSizes();
+  previewFont();
+  return 1;
+  }
+
+
+// Update bitmap fonts toggle
+long FXFontSelector::onUpdBitmap(FXObject*,FXSelector,void*){
+  bitmap->setCheck(FXFont::wantsBitmap(selected.flags));
+  if(selected.flags&FXFont::X11) bitmap->disable(); else bitmap->enable();   // All Fonts are core fonts
+  return 1;
+  }
+
+
 // Set font selection as a string
 void FXFontSelector::setFont(const FXString& string){
   selected.setFont(string);
@@ -728,6 +759,7 @@ void FXFontSelector::save(FXStream& store) const {
   store << pitch;
   store << scalable;
   store << allfonts;
+  store << bitmap;
   store << accept;
   store << cancel;
   store << preview;
@@ -751,6 +783,7 @@ void FXFontSelector::load(FXStream& store){
   store >> pitch;
   store >> scalable;
   store >> allfonts;
+  store >> bitmap;
   store >> accept;
   store >> cancel;
   store >> preview;
@@ -774,6 +807,7 @@ FXFontSelector::~FXFontSelector(){
   pitch=(FXComboBox*)-1L;
   scalable=(FXCheckButton*)-1L;
   allfonts=(FXCheckButton*)-1L;
+  bitmap=(FXCheckButton*)-1L;
   preview=(FXLabel*)-1L;
   previewfont=(FXFont*)-1L;
   accept=(FXButton*)-1L;

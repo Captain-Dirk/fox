@@ -389,7 +389,7 @@ static FXint fcSlant2Slant(FXint fcSlant){
 
 
 // Try find matching font
-void* FXFont::match(const FXString& wantfamily,const FXString& wantforge,FXuint wantsize,FXuint wantweight,FXuint wantslant,FXuint wantsetwidth,FXuint wantencoding,FXuint wanthints,FXint res){
+void* FXFont::xftMatch(const FXString& wantfamily,const FXString& wantforge,FXuint wantsize,FXuint wantweight,FXuint wantslant,FXuint wantsetwidth,FXuint wantencoding,FXuint wanthints,FXint res){
   const FXchar *rgba=getApp()->reg().readStringEntry("Xft","rgba","unknown");
   const FXchar *hs=getApp()->reg().readStringEntry("Xft","hintstyle","full");
   FXbool     fc_hinting=getApp()->reg().readBoolEntry("Xft","hinting",true);
@@ -574,7 +574,8 @@ void* FXFont::match(const FXString& wantfamily,const FXString& wantforge,FXuint 
   }
 
 
-#else ///////////////////////////////// XLFD ////////////////////////////////////
+#endif
+#if defined(HAVE_XLFD) ///////////////////////// XLFD ////////////////////////////
 
 
 #define SGN(x)        ((x)<-0.0005?"~":"")
@@ -1170,7 +1171,13 @@ void FXFont::create(){
       // Uh-oh, we failed
       if(!xid){ throw FXFontException("unable to create font"); }
 
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+
+#if defined(HAVE_XFT_H)         ///// XFT /////
+
+#if defined(HAVE_XLFD)
+      if(!wantsBitmap(hints)){
+#endif
 
       FXString family=getFamily();
       FXString foundry=getFoundry();
@@ -1186,17 +1193,24 @@ void FXFont::create(){
         family=getApp()->reg().readStringEntry("FONTSUBSTITUTIONS",family.text(),family.text());
         if(!foundry.empty()){
           foundry=getApp()->reg().readStringEntry("FONTSUBSTITUTIONS",foundry.text(),foundry.text());
-          font=match(family,foundry,wantedSize,wantedWeight,wantedSlant,wantedSetwidth,wantedEncoding,hints,res);
+          font=xftMatch(family,foundry,wantedSize,wantedWeight,wantedSlant,wantedSetwidth,wantedEncoding,hints,res);
           }
         if(!font){
-          font=match(family,FXString::null,wantedSize,wantedWeight,wantedSlant,wantedSetwidth,wantedEncoding,hints,res);
+          font=xftMatch(family,FXString::null,wantedSize,wantedWeight,wantedSlant,wantedSetwidth,wantedEncoding,hints,res);
           }
         }
+      flags=(flags&~FXFont::Bitmap)|FXFont::Vector;
 
       // Uh-oh, we failed
       if(!xid){ throw FXFontException("unable to create font"); }
 
-#else                           ///// XLFD /////
+#if defined(HAVE_XLFD)
+      }
+      else{
+#endif
+#endif
+
+#if defined(HAVE_XLFD)          ///// XLFD /////
 
       FXString family=getFamily();
       FXString foundry=getFoundry();
@@ -1290,10 +1304,15 @@ void FXFont::create(){
 
       // Remember font id
       if(font){ xid=((XFontStruct*)font)->fid; }
+      flags=(flags&~FXFont::Vector)|FXFont::Bitmap;
 
       // Uh-oh, we failed
       if(!xid){ throw FXFontException("unable to create font"); }
 
+#endif
+#if defined(HAVE_XFT_H) && defined(HAVE_XLFD)
+      }
+#endif
 #endif
 
       // What was really matched
@@ -1314,14 +1333,18 @@ void FXFont::detach(){
     // Free font metrics
     freeElms(font);
 
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
 
-    XftFontClose(DISPLAY(getApp()),(XftFont*)font);
+#if defined(HAVE_XFT_H)         ///// XFT /////
 
-#else                           ///// XLFD /////
+    if(!(flags&FXFont::Bitmap)) XftFontClose(DISPLAY(getApp()),(XftFont*)font);
 
-    XFreeFont(DISPLAY(getApp()),(XFontStruct*)font);
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
 
+    if(flags&FXFont::Bitmap) XFreeFont(DISPLAY(getApp()),(XFontStruct*)font);
+
+#endif
 #endif
 
     // Forget all about actual font
@@ -1357,16 +1380,20 @@ void FXFont::destroy(){
       // Free font metrics
       freeElms(font);
 
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+
+#if defined(HAVE_XFT_H)         ///// XFT /////
 
       // Free font
-      XftFontClose(DISPLAY(getApp()),(XftFont*)font);
+      if(!(flags&FXFont::Bitmap)) XftFontClose(DISPLAY(getApp()),(XftFont*)font);
 
-#else                           ///// XLFD /////
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
 
       // Free font
-      XFreeFont(DISPLAY(getApp()),(XFontStruct*)font);
+      if(flags&FXFont::Bitmap) XFreeFont(DISPLAY(getApp()),(XFontStruct*)font);
 
+#endif
 #endif
       }
 
@@ -1423,9 +1450,13 @@ FXbool FXFont::hasChar(FXwchar ch) const {
 #if defined(WIN32)              ///// WIN32 /////
     // FIXME may want to use GetGlyphIndices()
     return ((TEXTMETRIC*)font)->tmFirstChar<=ch && ch<=((TEXTMETRIC*)font)->tmLastChar;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     return XftCharExists(DISPLAY(getApp()),(XftFont*)font,ch);
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     const XFontStruct *fs=(XFontStruct*)font;
     const XCharStruct *cm;
     FXuchar row=ch>>8;
@@ -1435,6 +1466,7 @@ FXbool FXFont::hasChar(FXwchar ch) const {
       cm=fs->per_char+((row-fs->min_byte1)*(fs->max_char_or_byte2-fs->min_char_or_byte2+1))+(col-fs->min_char_or_byte2);
       if(cm->width || cm->ascent || cm->descent || cm->rbearing || cm->lbearing) return true;
       }
+#endif
 #endif
     }
   return false;
@@ -1446,10 +1478,15 @@ FXwchar FXFont::getMinChar() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmFirstChar;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     return 0;                                           // FIXME
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return (((XFontStruct*)font)->min_byte1<<8)|((XFontStruct*)font)->min_char_or_byte2;
+#endif
 #endif
     }
   return 0;
@@ -1461,10 +1498,15 @@ FXwchar FXFont::getMaxChar() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmLastChar;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     return 0x10ffff;                                    // FIXME
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return (((XFontStruct*)font)->max_byte1<<8)|((XFontStruct*)font)->max_char_or_byte2;
+#endif
 #endif
     }
   return 0;
@@ -1476,10 +1518,15 @@ FXint FXFont::getFontLeading() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmExternalLeading;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     return 0;                                           // FIXME
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->ascent+((XFontStruct*)font)->descent-((XFontStruct*)font)->max_bounds.ascent-((XFontStruct*)font)->max_bounds.descent;
+#endif
 #endif
     }
   return 0;
@@ -1491,11 +1538,16 @@ FXint FXFont::getFontSpacing() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmHeight;               // Includes font point size plus internal leading
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     //return ((XftFont*)font)->height;
     return ((XftFont*)font)->ascent+((XftFont*)font)->descent;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->ascent+((XFontStruct*)font)->descent;
+#endif
 #endif
     }
   return 1;
@@ -1507,11 +1559,15 @@ FXint FXFont::leftBearing(FXwchar ch) const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return 0;                                           // FIXME
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     XGlyphInfo extents;
     XftTextExtents32(DISPLAY(getApp()),(XftFont*)font,(const FcChar32*)&ch,1,&extents);
     return extents.x;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     const XFontStruct *fs=(XFontStruct*)font;
     if(fs->per_char){
       FXuchar row=ch>>8;
@@ -1524,6 +1580,7 @@ FXint FXFont::leftBearing(FXwchar ch) const {
       }
     return fs->min_bounds.lbearing;
 #endif
+#endif
     }
   return 0;
   }
@@ -1534,11 +1591,15 @@ FXint FXFont::rightBearing(FXwchar ch) const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return 0;                                           // FIXME
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     XGlyphInfo extents;
     XftTextExtents32(DISPLAY(getApp()),(XftFont*)font,(const FcChar32*)&ch,1,&extents);
     return extents.xOff-extents.width-extents.x;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     const XFontStruct *fs=(XFontStruct*)font;
     if(fs->per_char){
       FXuchar row=ch>>8;
@@ -1551,6 +1612,7 @@ FXint FXFont::rightBearing(FXwchar ch) const {
       }
     return fs->min_bounds.rbearing;
 #endif
+#endif
     }
   return 0;
   }
@@ -1561,13 +1623,18 @@ FXbool FXFont::isFontMono() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return !(((TEXTMETRIC*)font)->tmPitchAndFamily&TMPF_FIXED_PITCH);
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     XGlyphInfo i_extents,m_extents;
     XftTextExtents8(DISPLAY(getApp()),(XftFont*)font,(const FcChar8*)"i",1,&i_extents); // FIXME better than before but no cigar yet
     XftTextExtents8(DISPLAY(getApp()),(XftFont*)font,(const FcChar8*)"M",1,&m_extents);
     return i_extents.xOff==m_extents.xOff;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->min_bounds.width == ((XFontStruct*)font)->max_bounds.width;
+#endif
 #endif
     }
   return true;
@@ -1579,13 +1646,18 @@ FXint FXFont::getFontWidth() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmMaxCharWidth;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     //FXTRACE(TOPIC_DETAIL,"FXFont::getFontWidth() : \n");
     //FXTRACE(TOPIC_DETAIL,"  angle : %.2f\n",angle*(1.0/64.0));
     //FXTRACE(TOPIC_DETAIL,"  result: %d\n",((XftFont*)font)->max_advance_width);
     return ((XftFont*)font)->max_advance_width;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->max_bounds.width;
+#endif
 #endif
     }
   return 1;
@@ -1597,7 +1669,9 @@ FXint FXFont::getFontHeight() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmHeight;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
 //    XGlyphInfo extent;
 //    XftTextExtents8(DISPLAY(getApp()),(XftFont*)font,(const FcChar8*)"W",1,&extent);
 //    return extent.height+extent.y;
@@ -1605,8 +1679,11 @@ FXint FXFont::getFontHeight() const {
     //FXTRACE(TOPIC_DETAIL,"  angle  : %.2f\n",angle*(1.0/64.0));
     //FXTRACE(TOPIC_DETAIL,"  result : %d\n",((XftFont*)font)->ascent+((XftFont*)font)->descent);
     return ((XftFont*)font)->ascent+((XftFont*)font)->descent;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->ascent+((XFontStruct*)font)->descent;
+#endif
 #endif
     }
   return 1;
@@ -1618,13 +1695,18 @@ FXint FXFont::getFontAscent() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmAscent;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     //FXTRACE(TOPIC_DETAIL,"FXFont::getFontAscent() : \n");
     //FXTRACE(TOPIC_DETAIL,"  angle  : %.2f\n",angle*(1.0/64.0));
     //FXTRACE(TOPIC_DETAIL,"  result : %d\n",((XftFont*)font)->ascent);
     return ((XftFont*)font)->ascent;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->ascent;
+#endif
 #endif
     }
   return 1;
@@ -1636,13 +1718,18 @@ FXint FXFont::getFontDescent() const {
   if(font){
 #if defined(WIN32)              ///// WIN32 /////
     return ((TEXTMETRIC*)font)->tmDescent;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     //FXTRACE(TOPIC_DETAIL,"FXFont::getFontDescent() : \n");
     //FXTRACE(TOPIC_DETAIL,"  angle  : %.2f\n",angle*(1.0/64.0));
     //FXTRACE(TOPIC_DETAIL,"  result : %d\n",((XftFont*)font)->descent);
     return ((XftFont*)font)->descent;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     return ((XFontStruct*)font)->descent;
+#endif
 #endif
     }
   return 0;
@@ -1663,11 +1750,15 @@ FXint FXFont::getCharWidth(const FXwchar ch) const {
     sbuffer[1]=(ch&0x3FF)+TAIL_OFFSET;
     GetTextExtentPoint32W((HDC)dc,sbuffer,2,&size);
     return size.cx;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     XGlyphInfo extents;
     XftTextExtents32(DISPLAY(getApp()),(XftFont*)font,(const FcChar32*)&ch,1,&extents);
     return extents.xOff;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     const XFontStruct *fs=(XFontStruct*)font;
     FXint width,size;
     FXuchar r,c;
@@ -1686,6 +1777,7 @@ FXint FXFont::getCharWidth(const FXwchar ch) const {
         }
       }
     return fs->min_bounds.width;
+#endif
 #endif
     }
   return 1;
@@ -1712,7 +1804,9 @@ FXint FXFont::getTextWidth(const FXchar *string,FXuint length) const {
       freeElms(dbuffer);
       }
     return size.cx;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
     const FXchar *ptr=string;
     const FXchar *end=string+length;
     FXint width=0;
@@ -1743,7 +1837,9 @@ FXint FXFont::getTextWidth(const FXchar *string,FXuint length) const {
     //FXTRACE(TOPIC_DETAIL,"  result: %d\n",extents.xOff);
     return extents.xOff;
 */
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
     const XFontStruct *fs=(XFontStruct*)font;
     const FXchar *ptr=string;
     const FXchar *end=string+length;
@@ -1781,6 +1877,7 @@ FXint FXFont::getTextWidth(const FXchar *string,FXuint length) const {
       }
     return width;
 #endif
+#endif
     }
   return length;
   }
@@ -1802,7 +1899,9 @@ FXint FXFont::getTextHeight(const FXchar *string,FXuint length) const {
 //    GetTextExtentPoint32((HDC)dc,string,length,&size);
 //    return size.cy;
     return ((TEXTMETRIC*)font)->tmHeight;
-#elif defined(HAVE_XFT_H)       ///// XFT /////
+#else
+#if defined(HAVE_XFT_H)         ///// XFT /////
+    if(!(flags&FXFont::Bitmap)){
 //    XGlyphInfo extents;
 //    XftTextExtentsUtf8(DISPLAY(getApp()),(XftFont*)font,(const FcChar8*)string,length,&extents);
 //    return extents.height; // TODO: Is this correct?
@@ -1817,11 +1916,14 @@ FXint FXFont::getTextHeight(const FXchar *string,FXuint length) const {
 //    FXTRACE(TOPIC_DETAIL,"  result: %d\n",((XftFont*)font)->ascent+((XftFont*)font)->descent);
     // Patch from ivan.markov@wizcom.bg
     return ((XftFont*)font)->ascent+((XftFont*)font)->descent;
-#else                           ///// XLFD /////
+    }
+#endif
+#if defined(HAVE_XLFD)          ///// XLFD /////
 //    XCharStruct chst; int dir,asc,desc;
 //    XTextExtents((XFontStruct*)font,string,length,&dir,&asc,&desc,&chst);
 //    return asc+desc;
     return ((XFontStruct*)font)->ascent+((XFontStruct*)font)->descent;
+#endif
 #endif
     }
   return 1;
@@ -2216,11 +2318,12 @@ FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& fac
   }
 
 
-#elif defined(HAVE_XFT_H)       ///////  X Freetype ///////
+#else
+#if defined(HAVE_XFT_H)         ///////  X Freetype ///////
 
 
 // List all fonts that match the passed requirements
-FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h){
+FXbool FXFont::xftListFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h){
   int          encoding,setwidth,weight,slant,size,pitch,scalable,res,i,j;
   FXchar       fullname[256];
   FcPattern   *pattern,*p;
@@ -2380,7 +2483,7 @@ FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& fac
             fonts[numfonts].slant=slant;
             fonts[numfonts].encoding=encoding;
             fonts[numfonts].setwidth=setwidth;
-            fonts[numfonts].flags=pitch|scalable;
+            fonts[numfonts].flags=pitch|scalable|FXFont::Vector;
             numfonts++;
 
             // Next font
@@ -2403,11 +2506,12 @@ next:       continue;
   }
 
 
-#else                           ///////  X XLFD ///////
+#endif
+#if defined(HAVE_XLFD)          ///////  X XLFD ///////
 
 
 // Try find matching font
-FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h){
+FXbool FXFont::xlfdListFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h){
   FXuint   encoding,weight,slant,setwidth,pitch,scalable,rotatable,polymorph,xres,yres,points,size,res;
   FXchar   candidate[256],fullname[256];
   const FXchar  *field[13];
@@ -2532,7 +2636,7 @@ FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& fac
       fonts[numfonts].slant=slant;
       fonts[numfonts].encoding=encoding;
       fonts[numfonts].setwidth=setwidth;
-      fonts[numfonts].flags=pitch|scalable|polymorph|rotatable;
+      fonts[numfonts].flags=pitch|scalable|polymorph|rotatable|FXFont::Bitmap;
       numfonts++;
 
       // Next font
@@ -2553,6 +2657,39 @@ next: continue;
 
 
 #endif
+
+
+// List all fonts that match the passed requirements
+FXbool FXFont::listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h){
+#if defined(HAVE_XFT_H)
+#if defined(HAVE_XLFD)
+  if(!wantsBitmap(h))
+#endif
+  return xftListFonts(fonts,numfonts,face,wt,sl,sw,en,h);
+#endif
+#if defined(HAVE_XLFD)
+  return xlfdListFonts(fonts,numfonts,face,wt,sl,sw,en,h);
+#endif
+  }
+
+#endif
+
+
+// Whether hints ask for a core X11 font; raw X11 names exist only as such
+FXbool FXFont::wantsBitmap(FXuint h){
+#if defined(WIN32)
+  return false;
+#elif defined(HAVE_XFT_H) && defined(HAVE_XLFD)
+  if(h&(FXFont::Bitmap|FXFont::X11)) return true;
+  if(h&FXFont::Vector) return false;
+  FXApp* app=FXApp::instance();
+  return app && FXString::comparecase(app->reg().readStringEntry("SETTINGS","fontdefault","vector"),"bitmap")==0;
+#elif defined(HAVE_XFT_H)
+  return false;
+#else
+  return true;
+#endif
+  }
 
 
 /*******************************************************************************/

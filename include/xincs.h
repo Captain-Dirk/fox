@@ -24,6 +24,12 @@
 
 ////////////////////  DO NOT INCLUDE THIS PRIVATE HEADER FILE  //////////////////
 
+// Core X11 fonts where there is no Xft; with USE_XLFD defined both are
+// compiled in, and each font says which it is: see FXFont::Bitmap
+#if !defined(WIN32) && (!defined(HAVE_XFT_H) || defined(USE_XLFD))
+#define HAVE_XLFD 1
+#endif
+
 // Thread safe
 #ifndef _POSIX_PTHREAD_SEMANTICS
 #define _POSIX_PTHREAD_SEMANTICS

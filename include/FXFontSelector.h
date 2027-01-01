@@ -54,6 +54,7 @@ protected:
   FXComboBox    *pitch;
   FXCheckButton *scalable;
   FXCheckButton *allfonts;
+  FXCheckButton *bitmap;
   FXButton      *accept;
   FXButton      *cancel;
   FXLabel       *preview;
@@ -86,6 +87,8 @@ public:
   long onUpdScalable(FXObject*,FXSelector,void*);
   long onCmdAllFonts(FXObject*,FXSelector,void*);
   long onUpdAllFonts(FXObject*,FXSelector,void*);
+  long onCmdBitmap(FXObject*,FXSelector,void*);
+  long onUpdBitmap(FXObject*,FXSelector,void*);
 public:
   enum{
     ID_FAMILY=FXPacker::ID_LAST,
@@ -99,6 +102,7 @@ public:
     ID_PITCH,
     ID_SCALABLE,
     ID_ALLFONTS,
+    ID_BITMAP,
     ID_LAST
     };
 public:

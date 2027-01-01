@@ -161,7 +161,10 @@ private:
 protected:
   FXFont();
   void* match(const FXString& wantfamily,const FXString& wantforge,FXuint wantsize,FXuint wantweight,FXuint wantslant,FXuint wantsetwidth,FXuint wantencoding,FXuint wanthints,FXint res);
+  void* xftMatch(const FXString& wantfamily,const FXString& wantforge,FXuint wantsize,FXuint wantweight,FXuint wantslant,FXuint wantsetwidth,FXuint wantencoding,FXuint wanthints,FXint res);
 private:
+  static FXbool xftListFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h);
+  static FXbool xlfdListFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt,FXuint sl,FXuint sw,FXuint en,FXuint h);
   FXFont(const FXFont&);
   FXFont &operator=(const FXFont&);
 public:
@@ -186,7 +189,9 @@ public:
     X11            = 1024,      /// Raw X11 font string
     Scalable       = 2048,      /// Scalable fonts
     Polymorphic    = 4096,      /// Polymorphic fonts, e.g. parametric weight, slant, etc.
-    Rotatable      = 8192       /// Rotatable fonts
+    Rotatable      = 8192,      /// Rotatable fonts
+    Bitmap         = 16384,     /// Core X11 font drawn by the server, not Xft
+    Vector         = 32768      /// Xft font, also where bitmap is the default
     };
 
   /// Font slant options
@@ -416,6 +421,13 @@ public:
   * is the caller's responsibility to free this array using freeElms().
   */
   static FXbool listFonts(FXFontDesc*& fonts,FXuint& numfonts,const FXString& face,FXuint wt=0,FXuint sl=0,FXuint sw=0,FXuint en=0,FXuint h=0);
+
+  /**
+  * Whether hints ask for a core X11 font.  With both kinds compiled in,
+  * hints naming neither Bitmap nor Vector follow the registry entry
+  * [SETTINGS] fontdefault, "vector" (default) or "bitmap".
+  */
+  static FXbool wantsBitmap(FXuint h);
 
   /// Save font data into stream
   virtual void save(FXStream& store) const override;

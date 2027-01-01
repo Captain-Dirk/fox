@@ -4437,6 +4437,12 @@ void FXApp::init(int& argc,char** argv,FXbool connect){
   if(fontspec){
     normalFont->setFont(fontspec);
     }
+#if defined(HAVE_XFT_H) && defined(HAVE_XLFD)
+  // Where core fonts are the default, the normal font is the one of a build with them alone
+  else if(FXFont::wantsBitmap(0)){
+    normalFont->setFont("helvetica,90");
+    }
+#endif
 
   // Load timing constants
   typingSpeed=registry.readLongEntry("SETTINGS","typingspeed",typingSpeed);

@@ -1807,8 +1807,11 @@ void FXDCWindow::end(){
     if(flags&GCFillStyle) gcv.fill_style=FILL_SOLID;
     if(flags&GCStipple) gcv.stipple=getApp()->stipples[STIPPLE_WHITE];    // Needed for IRIX6.4 bug workaround!
     if(flags&GCFillRule) gcv.fill_rule=RULE_EVEN_ODD;
-#ifndef HAVE_XFT_H
-    if(flags&GCFont) gcv.font=getApp()->getNormalFont()->id();
+#if defined(HAVE_XLFD)
+    if(flags&GCFont){
+      if(getApp()->getNormalFont()->getFlags()&FXFont::Bitmap) gcv.font=getApp()->getNormalFont()->id();
+      else flags&=~GCFont;              // Xft normal font has no core id
+      }
 #endif
     if(flags&GCClipMask) gcv.clip_mask=None;
     if(flags&GCClipXOrigin) gcv.clip_x_origin=0;
@@ -2240,9 +2243,11 @@ void FXDCWindow::fillHorizontalGradient(FXint x,FXint y,FXint w,FXint h,FXColor 
 void FXDCWindow::setFont(FXFont *fnt){
   if(!surface){ fxerror("FXDCWindow::setFont: DC not connected to drawable.\n"); }
   if(!fnt || !fnt->id()){ fxerror("FXDCWindow::setFont: illegal or NULL font specified.\n"); }
-#ifndef HAVE_XFT_H
-  XSetFont((Display*)getApp()->getDisplay(),(GC)ctx,fnt->id());
-  flags|=GCFont;
+#if defined(HAVE_XLFD)
+  if(fnt->getFlags()&FXFont::Bitmap){
+    XSetFont((Display*)getApp()->getDisplay(),(GC)ctx,fnt->id());
+    flags|=GCFont;
+    }
 #endif
   font=fnt;
   }
@@ -2291,6 +2296,7 @@ void FXDCWindow::drawText(FXint x,FXint y,const FXchar* string,FXuint length){
   if(!surface){ fxerror("FXDCWindow::drawText: DC not connected to drawable.\n"); }
   if(!font){ fxerror("FXDCWindow::drawText: no font selected.\n"); }
 #ifdef HAVE_XFT_H
+  if(!(font->getFlags()&FXFont::Bitmap)){
   XftColor color;
   color.pixel=devfg;
   color.color.red=FXREDVAL(fg)*257;
@@ -2298,7 +2304,10 @@ void FXDCWindow::drawText(FXint x,FXint y,const FXchar* string,FXuint length){
   color.color.blue=FXBLUEVAL(fg)*257;
   color.color.alpha=FXALPHAVAL(fg)*257;
   XftDrawStringUtf8((XftDraw*)xftDraw,&color,(XftFont*)font->font,x,y,(const FcChar8*)string,length);
-#else
+  return;
+  }
+#endif
+#if defined(HAVE_XLFD)
   FXint count,escapement,defwidth,ww,size,i;
   FXdouble ang,ux,uy;
   FXuchar r,c;
@@ -2345,6 +2354,7 @@ void FXDCWindow::drawImageText(FXint x,FXint y,const FXchar* string,FXuint lengt
   if(!surface){ fxerror("FXDCWindow::drawImageText: DC not connected to drawable.\n"); }
   if(!font){ fxerror("FXDCWindow::drawImageText: no font selected.\n"); }
 #ifdef HAVE_XFT_H
+  if(!(font->getFlags()&FXFont::Bitmap)){
   XGlyphInfo extents;
   XftColor fgcolor,bgcolor;
   fgcolor.pixel=devfg;
@@ -2366,7 +2376,10 @@ void FXDCWindow::drawImageText(FXint x,FXint y,const FXchar* string,FXuint lengt
 //XftDrawRect((XftDraw*)xftDraw,&bgcolor,x+cache->xoff,y-xftfs->ascent,cache->x2off-cache->xoff,xftfs->ascent+xftfs->descent);
 //XftDrawRect((XftDraw*)xftDraw,&bgcolor,x+cache->xoff,y-((XftFont*)font->font)->ascent,cache->x2off-cache->xoff,((XftFont*)font->font)->ascent+((XftFont*)font->font)->descent);
   XftDrawStringUtf8((XftDraw*)xftDraw,&fgcolor,(XftFont*)font->font,x,y,(const FcChar8*)string,length);
-#else
+  return;
+  }
+#endif
+#if defined(HAVE_XLFD)
   FXint count,escapement,defwidth,ww,size,i;
   FXdouble ang,ux,uy;
   FXuchar r,c;
