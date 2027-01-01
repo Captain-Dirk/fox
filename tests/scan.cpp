@@ -259,7 +259,7 @@ __snprintf(buf,sizeof(buf),"format=\"%s\" input=%s  res=%d  num=%.18lg = 0x%016l
   // Strtod()
   for(y=0; y<ARRAYNUMBER(floatnumbers); y++){
     da=strtod(floatnumbers[y],nullptr);
-    db=__strtod(floatnumbers[y],nullptr);
+    db=FX::__strtod(floatnumbers[y],nullptr);
     __sscanf(floatnumbers[y],"%'lf",&dc);
     snprintf(buf,sizeof(buf),"strtod=%- 30.18lg (0x%016llx %- 5lld) __strtod=%- 30.18lg (0x%016llx %- 5lld) __sscanf=%-30.18lg  (0x%016llx %- 5lld) input=%s",da,Math::fpMantissa(da),((Math::fpBits(da)>>52)&0x7ff),db,Math::fpMantissa(db),((Math::fpBits(db)>>52)&0x7ff),dc,Math::fpMantissa(dc),((Math::fpBits(dc)>>52)&0x7ff),floatnumbers[y]);
     fprintf(stdout,"%s\n",buf);
