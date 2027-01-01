@@ -830,7 +830,7 @@ public:
   void translateCoordinatesTo(FXint& tox,FXint& toy,const FXWindow* towindow,FXint fromx,FXint fromy) const;
 
   /// Set window background color
-  void setBackColor(FXColor clr);
+  virtual void setBackColor(FXColor clr);
 
   /// Get background color
   FXColor getBackColor() const { return backColor; }
