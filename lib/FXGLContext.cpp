@@ -715,10 +715,13 @@ FXbool glUseFXFont(FXFont* font,int first,int count,int list){
 #else
   if(glXGetCurrentContext()){
 #ifdef HAVE_XFT_H                       // Using XFT
-    result=glXUseXftFont((XftFont*)font->id(),first,count,list);
-#else                                   // Using XLFD
-    glXUseXFont((Font)font->id(),first,count,list);
-    result=true;
+    if(!(font->getFlags()&FXFont::Bitmap)) result=glXUseXftFont((XftFont*)font->id(),first,count,list);
+#endif
+#if defined(HAVE_XLFD)                  // Using XLFD
+    if(font->getFlags()&FXFont::Bitmap){
+      glXUseXFont((Font)font->id(),first,count,list);
+      result=true;
+      }
 #endif
     }
 #endif
