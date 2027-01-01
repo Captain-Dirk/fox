@@ -49,45 +49,50 @@ enum {
 
 
 /// Macro to set up class declaration
-#define FXDECLARE(classname) \
+#define FXDECLARE_(classname,virtual,override)		\
   public: \
    struct FXMapEntry { FX::FXSelector keylo; FX::FXSelector keyhi; long (classname::* func)(FX::FXObject*,FX::FXSelector,void*); }; \
    static const FX::FXMetaClass metaClass; \
    static FX::FXObject* manufacture(); \
-   virtual const FX::FXMetaClass* getMetaClass() const; \
-   virtual long handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr); \
+   static long call(FX::FXObject* tgt, const void* ppmeth, FX::FXObject*, FX::FXSelector, void*); \
+   virtual const FX::FXMetaClass* getMetaClass() const override;	\
+   virtual long handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr) override; \
   private:
 
+#define FXIMPLEMENT_CALL(classname) \
+  long classname::call (FX::FXObject* tgt, const void* ppmeth, FX::FXObject* obj, FX::FXSelector sel, void* ptr){ \
+    typedef long (classname::*p_method_t) (FX::FXObject*, FX::FXSelector, void*); \
+    return (static_cast<classname *>(tgt) ->* (*static_cast<p_method_t const *> (ppmeth))) (obj, sel, ptr); \
+  }
 
 /// Macro to set up class implementation
 #define FXIMPLEMENT(classname,baseclassname,mapping,nmappings) \
   FX::FXObject* classname::manufacture(){return new classname;} \
-  const FX::FXMetaClass classname::metaClass(#classname,classname::manufacture,&baseclassname::metaClass,mapping,nmappings,sizeof(classname::FXMapEntry)); \
+  const FX::FXMetaClass classname::metaClass(#classname,classname::manufacture,classname::call,&baseclassname::metaClass,mapping,nmappings,sizeof(classname::FXMapEntry)); \
   const FX::FXMetaClass* classname::getMetaClass() const { return &classname::metaClass; } \
-  long classname::handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr){ \
-    const FXMapEntry* me=(const FXMapEntry*)metaClass.search(sel); \
-    return me ? (this->* me->func)(sender,sel,ptr) : baseclassname::handle(sender,sel,ptr); \
-    }
+  FXIMPLEMENT_CALL(classname) \
+  long classname::handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr){ return metaClass.handle(this,sender,sel,ptr); }
 
 
 /// Macro to set up abstract class declaration
-#define FXDECLARE_ABSTRACT(classname) \
+#define FXDECLARE_ABSTRACT_(classname,virtual,override)	\
   public: \
    struct FXMapEntry { FX::FXSelector keylo; FX::FXSelector keyhi; long (classname::* func)(FX::FXObject*,FX::FXSelector,void*); }; \
    static const FX::FXMetaClass metaClass; \
-   virtual const FX::FXMetaClass* getMetaClass() const; \
-   virtual long handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr); \
+   static long call(FX::FXObject* tgt, const void* ppmeth, FX::FXObject*, FX::FXSelector, void*); \
+   virtual const FX::FXMetaClass* getMetaClass() const override;	\
+   virtual long handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr) override; \
   private:
 
+#define FXDECLARE(classname) FXDECLARE_(classname,,override)
+#define FXDECLARE_ABSTRACT(classname) FXDECLARE_ABSTRACT_(classname,,override)
 
 /// Macro to set up abstract class implementation
 #define FXIMPLEMENT_ABSTRACT(classname,baseclassname,mapping,nmappings) \
-  const FX::FXMetaClass classname::metaClass(#classname,FX::FXMetaClass::nullObject,&baseclassname::metaClass,mapping,nmappings,sizeof(classname::FXMapEntry)); \
+  const FX::FXMetaClass classname::metaClass(#classname,FX::FXMetaClass::nullObject,classname::call,&baseclassname::metaClass,mapping,nmappings,sizeof(classname::FXMapEntry)); \
   const FX::FXMetaClass* classname::getMetaClass() const { return &classname::metaClass; } \
-  long classname::handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr){ \
-    const FXMapEntry* me=(const FXMapEntry*)metaClass.search(sel); \
-    return me ? (this->* me->func)(sender,sel,ptr) : baseclassname::handle(sender,sel,ptr); \
-    }
+  FXIMPLEMENT_CALL(classname) \
+  long classname::handle(FX::FXObject* sender,FX::FXSelector sel,void* ptr){ return metaClass.handle(this,sender,sel,ptr); }
 
 
 /// MetaClass of a class
@@ -136,7 +141,7 @@ struct NewMapEntry {
 * member data.
 */
 class FXAPI FXObject {
-  FXDECLARE(FXObject)
+  FXDECLARE_(FXObject,virtual,)
 public:
 
   /// Get class name of some object
@@ -162,5 +167,6 @@ public:
   };
 
 }
+
 
 #endif

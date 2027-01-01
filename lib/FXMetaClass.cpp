@@ -23,6 +23,10 @@
 #include "fxdefs.h"
 #include "fxmath.h"
 #include "FXElement.h"
+#include "FXAtomic.h"
+#include "FXRunnable.h"
+#include "FXAutoThreadStorageKey.h"
+#include "FXThread.h"
 #include "FXString.h"
 #include "FXMetaClass.h"
 #include "FXObject.h"
@@ -153,9 +157,11 @@ void FXMetaClass::resize(FXuint slots){
   metaClassSlots=slots;
   }
 
+#define HASH_RNG 15 // Ranges up to this width are filled into the hash.
 
 // Constructor adds metaclass to the table
-FXMetaClass::FXMetaClass(const FXchar* name,FXObject *(fac)(),const FXMetaClass* base,const void* ass,FXuint nass,FXuint assz):className(name),manufacture(fac),baseClass(base),assoc(ass),nassocs(nass),assocsz(assz){
+FXMetaClass::FXMetaClass(const FXchar* name,FXObject *(fac)(),caller_t cll,const FXMetaClass* base,const void* ass,FXuint nass,FXuint assz):
+  className(name),manufacture(fac),baseClass(base),assoc(ass),nassocs(nass),assocsz(assz),callable(0),ranges(0),nranges(0),hashed(0){
   FXTRACE(TOPIC_CONSTRUCT,"FXMetaClass::FXMetaClass(%s)\n",className);
   FXuint p=FXString::hash(className);
   FXuint x=(p<<1)|1;
@@ -167,19 +173,86 @@ FXMetaClass::FXMetaClass(const FXchar* name,FXObject *(fac)(),const FXMetaClass*
     }
   FXASSERT(p<metaClassSlots);
   metaClassTable[p]=this;
+
+  if(nassocs==0)
+    return;
+  // Set up list of callables.
+  callable = new callable_t[nassocs];
+  for (FXuint i=0;i<nassocs;++i){
+    const FXObject::FXMapEntry* me=reinterpret_cast<const FXObject::FXMapEntry*>(static_cast<const char*>(assoc) + i*assocsz);
+    callable[i].caller=cll;
+    callable[i].ppmeth=&me->func;
+    if(me->keyhi-me->keylo > HASH_RNG) ++nranges;
+    }
+  // Index non hashed associations.
+  if (nranges){
+    ranges=new FXuint[nranges];
+    for (FXuint i=0,r=0;i<nassocs;++i){
+      const FXObject::FXMapEntry* me=reinterpret_cast<const FXObject::FXMapEntry*>(static_cast<const char*>(assoc) + i*assocsz);
+      if(me->keyhi-me->keylo > HASH_RNG) ranges[r++]=i;
+      }
+    }
   }
 
-
-// Find function
-const void* FXMetaClass::search(FXSelector key) const {
-  const FXObject::FXMapEntry* lst=(const FXObject::FXMapEntry*)assoc;
-  FXuint inc=assocsz;
-  FXuint n=nassocs;
-  while(n--){
-    if(__unlikely(key<=lst->keyhi) && __likely(lst->keylo<=key)) return lst;
-    lst=(const FXObject::FXMapEntry*) (((const FXchar*)lst)+inc);
+void FXMetaClass::hashAssocs(FXHash& h)const{
+  if(baseClass) baseClass->hashAssocs(h);
+  for (FXint i=nassocs;--i>=0;){
+    const FXObject::FXMapEntry* me=reinterpret_cast<const FXObject::FXMapEntry*>(static_cast<const char*>(assoc) + i*assocsz);
+    if(me->keyhi-me->keylo > HASH_RNG){
+      // Remove from hash what is shadowed by this range; restart when erase shrinks the table.
+      for (FXival p=0;p<h.no();++p)
+	if (!h.empty(p)){
+	  FXSelector key=reinterpret_cast<FXival>(h.key(p));
+	  if (me->keylo<=key && key<=me->keyhi){
+	    FXival n=h.no();
+	    h.erase(p);
+	    if (h.no()!=n) p=-1;
+	    }
+	  }
+      }
+    else
+      for(FXuval key=me->keylo;key<=me->keyhi;++key) if (key) h.insert((FXptr*)key,&callable[i]);
     }
-  return nullptr;
+  }
+
+// Acquire load of the hash state, so who reads 2 sees the filled hash.
+static inline FXint hashState(const volatile FXint* ptr){
+#if defined(_WIN32) && (_MSC_VER >= 1500)
+  FXint v=*ptr; _ReadWriteBarrier(); return v;
+#elif defined(__GNUC__) && defined(__ATOMIC_ACQUIRE)
+  return __atomic_load_n(ptr,__ATOMIC_ACQUIRE);
+#else
+  FXint v=*ptr; atomicThreadFence(); return v;
+#endif
+  }
+
+// Fill the hash on the first message, by then the base classes' metaclasses are constructed.
+void FXMetaClass::hashOnce() const {
+  FXMetaClass* self=const_cast<FXMetaClass*>(this);
+  if (atomicBoolCas(&self->hashed,0,1)){
+    hashAssocs(self->hash);
+    atomicSet(&self->hashed,2);
+    }
+  else
+    while (hashState(&self->hashed)!=2) FXThread::yield();
+  }
+
+inline long FXMetaClass::handleRange(FXObject* tgt, FXObject* obj, FXSelector key, void* ptr) const {
+  for (FXuint r=0;r<nranges;++r){
+    FXuint i=ranges[r];
+    const FXObject::FXMapEntry* me=reinterpret_cast<const FXObject::FXMapEntry*>(static_cast<const char*>(assoc) + i*assocsz);
+    if (me->keylo<=key && key<=me->keyhi) return callable[i](tgt,obj,key,ptr);
+    }
+  return baseClass ? baseClass->handleRange(tgt,obj,key,ptr) : tgt->onDefault(obj,key,ptr);
+  }
+
+long FXMetaClass::handle (FXObject* tgt, FXObject* obj, FXSelector key, void* ptr) const {
+  if (__unlikely(hashState(&hashed)!=2)) hashOnce();
+  FXival i=hash.find((void*)(size_t)key);
+  if(i>=0)
+    return (*static_cast<callable_t*>(hash.data(i)))(tgt,obj,key,ptr);
+  else
+    return handleRange(tgt,obj,key,ptr);
   }
 
 
@@ -255,6 +328,8 @@ FXMetaClass::~FXMetaClass(){
     resize(metaClassSlots>>1);
     }
   FXASSERT(metaClassSlots>=metaClassCount);
+  delete[] callable;
+  delete[] ranges;
   }
 
 

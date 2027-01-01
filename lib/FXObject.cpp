@@ -75,7 +75,7 @@ the price is that you either need to say decltype everywhere, or you wrap that i
 
 
 // Have to do this one `by hand' as it has no base class
-const FXMetaClass FXObject::metaClass("FXObject",FXObject::manufacture,nullptr,nullptr,0,0);
+const FXMetaClass FXObject::metaClass("FXObject",FXObject::manufacture,FXObject::call,nullptr,nullptr,0,0);
 
 
 // Build an object
@@ -111,6 +111,11 @@ long FXObject::onDefault(FXObject*,FXSelector,void*){
 // Handle message
 long FXObject::handle(FXObject* sender,FXSelector sel,void* ptr){
   return onDefault(sender,sel,ptr);
+  }
+
+// Deliver message to FXObject.
+long FXObject::call(FXObject* target,const void*,FXObject* sender,FXSelector sel,void* ptr){
+  return target->onDefault(sender,sel,ptr);
   }
 
 

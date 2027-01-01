@@ -21,6 +21,13 @@
 #ifndef FXMETACLASS_H
 #define FXMETACLASS_H
 
+#ifndef FXELEMENT_H
+#include "FXElement.h"
+#endif
+#ifndef FXHASH_H
+#include "FXHash.h"
+#endif
+
 namespace FX {
 
 
@@ -32,6 +39,20 @@ typedef FXuint FXSelector;
 
 /// Describes a FOX object
 class FXAPI FXMetaClass {
+public:
+
+  // A static function which performs a FOX method call.
+  typedef long (*caller_t) (FXObject* tgt, const void* ppmeth, FXObject* obj, FXSelector sel, void* ptr);
+
+  // Bundles a method caller and a reference to a method to call.
+  struct callable_t {
+    caller_t caller;
+    void const *ppmeth;
+    long operator() (FXObject* tgt, FXObject* obj, FXSelector sel, void* ptr) const {
+      return caller(tgt,ppmeth,obj,sel,ptr);
+      }
+    };
+
 private:
   const FXchar       *className;        // Class name
   FXObject*         (*manufacture)();   // Factory function
@@ -39,7 +60,17 @@ private:
   const void         *assoc;            // Associated handlers
   FXuint              nassocs;          // Count of handlers
   FXuint              assocsz;          // Size of association
-private:
+  callable_t         *callable;      	// Per handler a method calling helper structure
+  FXHash              hash;             // Accelerate method lookup
+  FXuint             *ranges;           // List of assoc entries not hashed
+  FXuint              nranges;          // Number of assoc entries not hashed
+  volatile FXint      hashed;           // Hash 0 not filled, 1 being filled, 2 filled
+
+  void hashAssocs(FXHash &) const;
+  void hashOnce() const;
+  long handleRange(FXObject *tgt, FXObject *obj, FXSelector, void *) const;
+
+ private:
   static const FXMetaClass **metaClassTable;    // Class table
   static FXuint              metaClassSlots;    // Number of slots
   static FXuint              metaClassCount;    // Number items
@@ -54,10 +85,10 @@ private:
 public:
 
   /// Create one metaclass for each class
-  FXMetaClass(const FXchar* name,FXObject *(fac)(),const FXMetaClass* base,const void* ass,FXuint nass,FXuint assz);
+  FXMetaClass(const FXchar* name,FXObject *(fac)(),caller_t cll,const FXMetaClass* base,const void* ass,FXuint nass,FXuint assz);
 
-  /// Search message map
-  const void* search(FXSelector key) const;
+  /// Handle a message to the object tgt which is described by this metaclass.
+  long handle (FXObject *tgt, FXObject *obj, FXSelector, void *) const;
 
   /// Ask class name
   const FXchar* getClassName() const { return className; }
