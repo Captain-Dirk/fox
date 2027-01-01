@@ -228,6 +228,12 @@ void FXTopWindow::create(){
       DWORD dwStyle=GetWindowLong((HWND)xid,GWL_STYLE);
       DWORD dwExStyle=GetWindowLong((HWND)xid,GWL_EXSTYLE);
       AdjustWindowRectEx(&rect,dwStyle,false,dwExStyle);        // Calculate based on *client* rectangle
+
+      // Keep the title bar in sight; monitors left of or above the primary have negative coordinates
+      int vx=GetSystemMetrics(SM_XVIRTUALSCREEN), vy=GetSystemMetrics(SM_YVIRTUALSCREEN);
+      if(rect.left<vx){ rect.right+=vx-rect.left; rect.left=vx; }
+      if(rect.top<vy){ rect.bottom+=vy-rect.top; rect.top=vy; }
+
       SetWindowPos((HWND)xid,nullptr,rect.left,rect.top,FXMAX(rect.right-rect.left,1),FXMAX(rect.bottom-rect.top,1),SWP_NOZORDER|SWP_NOOWNERZORDER);
 #else
 

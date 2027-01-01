@@ -709,7 +709,7 @@ void FXPopup::popup(FXWindow* grabto,FXint x,FXint y,FXint w,FXint h){
   rect.bottom=y+h;
 
   // Get monitor info if we have this API
-  monitor=MonitorFromRect(&rect,MONITOR_DEFAULTTOPRIMARY);
+  monitor=MonitorFromRect(&rect,MONITOR_DEFAULTTONEAREST);
   if(monitor){
     clearElms(&minfo,1);
     minfo.cbSize=sizeof(minfo);
